@@ -1,6 +1,6 @@
 ﻿using Windows.UI.Xaml.Controls;
 
-namespace ControlPanel
+namespace ControlPanel.Views
 {
     /// <summary>
     /// An empty page that can be used on its own or navigated to within a <see cref="Frame">.
