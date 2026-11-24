@@ -8,5 +8,11 @@
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
     mc:Ignorable="d">
 
-    <Grid />
+    <Grid>
+        <Button
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Click="Button_Loaded"
+            Content="Connect" />
+    </Grid>
 </Page>
