@@ -1,0 +1,7 @@
+{
+  "profiles": {
+    "ControlPanel": {
+      "commandName": "MsixPackage"
+    }
+  }
+}
