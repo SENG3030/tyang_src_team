@@ -112,8 +112,9 @@ void draw(const ReceiverState &state, bool receiving, uint32_t now)
 void setupDisplay()
 {
     M5.Display.setRotation(1);
-    canvas.setColorDepth(16);
-    canvasReady = canvas.createSprite(M5.Display.width(), M5.Display.height()) != nullptr;
+    canvasReady = false;
+    // canvas.setColorDepth(16);
+    // canvasReady = canvas.createSprite(M5.Display.width(), M5.Display.height()) != nullptr;
 }
 
 void refreshDisplay(const ReceiverState &state, bool receiving, uint32_t now)

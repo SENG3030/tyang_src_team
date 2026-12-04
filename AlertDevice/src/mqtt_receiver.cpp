@@ -4,7 +4,7 @@
  * Tian Yang
  * Zhizheng Dong
  */
-
+#include <esp_heap_caps.h>
 #include "mqtt_receiver.h"
 
 #include <Arduino.h>
@@ -12,6 +12,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 
+#include "audio_config.h"
 #include "receiver_config.h"
 #include "secrets.h"
 #include "telemetry.h"
@@ -26,6 +27,7 @@ namespace
     String fullTopics[topicCount];
     bool subscriptions[topicCount] = {};
     bool mqtt_receiving = true;
+    bool mqttBufferReady = false;
     bool subscriptionsPending = true;
     uint32_t lastSubscriptionAttempt = 0;
 
@@ -81,6 +83,15 @@ void connectToMQTTBroker(void)
     String client_id = "esp32-client-" + String(WiFi.macAddress());
     client_id.replace(":", "");
     Serial.printf("Connecting to MQTT Broker as %s.....\n", client_id.c_str());
+    Serial.printf(
+    "[HEAP before TLS] free=%u, largest=%u, min=%u bytes\n",
+    unsigned(heap_caps_get_free_size(
+        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+    unsigned(heap_caps_get_largest_free_block(
+        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+    unsigned(heap_caps_get_minimum_free_size(
+        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))
+);
     if (client.connect(client_id.c_str(), local_config::mqttUsername, local_config::mqttPassword))
     {
         // Each clean session starts with no subscriptions.
@@ -123,7 +134,7 @@ void setup_mqtt(void)
     Serial.println("MQTT SETUP");
     for (size_t i = 0; i < receiver_config::topicCount; ++i)
     {
-        fullTopics[i] = String(local_config::mqttBase) + "/" + receiver_config::topics[i];
+        fullTopics[i] = String(local_config::mqttBase) + receiver_config::topics[i];
     }
     transport.setCACert(local_config::mqttCa);
     transport.setHandshakeTimeout(4);
@@ -131,12 +142,35 @@ void setup_mqtt(void)
     client.setKeepAlive(60);
     client.setSocketTimeout(3);
     client.setCallback(mqttCallback);
-    if (!client.setBufferSize(receiver_config::mqttBufferBytes))
+    const uint16_t bufferBytes = max(receiver_config::mqttBufferBytes, audio_config::mqttBufferBytes);
+    mqttBufferReady = client.setBufferSize(bufferBytes);
+    if (!mqttBufferReady)
     {
         Serial.println("MQTT BUFFER ERROR");
     }
 
     connectToMQTTBroker();
+}
+
+bool mqtt_publish_binary(const char *topicSuffix, const uint8_t *payload, size_t length)
+{
+    if (!mqttBufferReady || !client.connected()) {
+        Serial.println("AUDIO SKIP: MQTT buffer or broker unavailable");
+        return false;
+    }
+    const String topic = String(local_config::mqttBase) + topicSuffix;
+    // MQTT's maximum fixed header is five bytes, plus two for topic length.
+    if (!payload || !length || length + topic.length() + 7 > client.getBufferSize()) {
+        Serial.println("AUDIO ERROR: MQTT packet exceeds buffer");
+        return false;
+    }
+    if (!client.publish(topic.c_str(), payload, static_cast<unsigned int>(length), false)) {
+        transport.stop();
+        Serial.println("AUDIO ERROR: MQTT publish failed; transport closed");
+        return false;
+    }
+    // Keep existing receive callbacks and MQTT keepalive active while sending.
+    return client.loop();
 }
 
 void mqtt_loop(void)

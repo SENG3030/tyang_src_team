@@ -12,3 +12,8 @@ void setup_mqtt(void);
 void mqtt_loop(void);
 bool mqtt_is_receiving();
 void mqtt_set_receiving(bool enabled);
+
+// Publishes binary data below the existing MQTT base, using the same client.
+// Services incoming messages between chunks; never reconnects midway through
+// a clip. A failed write closes the transport to discard partial MQTT frames.
+bool mqtt_publish_binary(const char *topicSuffix, const uint8_t *payload, size_t length);

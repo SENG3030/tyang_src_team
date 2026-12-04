@@ -1,14 +1,14 @@
 #pragma once
 #include <stdint.h>
 namespace local_config {
-constexpr const char *wifiSsid = "Coffeepot";
-constexpr const char *wifiPassword = "2dcehrzh7i513";
+constexpr const char *wifiSsid = "BELL617";
+constexpr const char *wifiPassword = "7F15E93167DF";
 constexpr const char *mqttHost = "p07da41d.ala.us-east-1.emqxsl.com";
-constexpr const char *mqttUsername = "delibe0152";
-constexpr const char *mqttPassword = "0152";
+constexpr const char *mqttUsername = "zdong3119";
+constexpr const char *mqttPassword = "3119";
 constexpr uint16_t mqttPort = 8883;
-constexpr const char *mqttBase = "SENG3030/Wednesday/delibe0152";
-constexpr const char *mqttCa = R"PEM(
+constexpr const char *mqttBase = "SENG3030/Wednesday/zdong3119/";
+constexpr const char *mqttCa = R"EOF(
 -----BEGIN CERTIFICATE-----
 MIIDrzCCApegAwIBAgIQCDvgVpBCRrGhdWrJWZHHSjANBgkqhkiG9w0BAQUFADBh
 MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3
@@ -31,5 +31,5 @@ PnlUkiaY4IBIqDfv8NZ5YBberOgOzW6sRBc4L0na4UU+Krk2U886UAb3LujEV0ls
 YSEY1QSteDwsOoBrp+uvFRTp2InBuThs4pFsiv9kuXclVzDAGySj4dzp30d8tbQk
 CAUw7C29C79Fv1C5qfPrmAESrciIxpg0X40KPMbp1ZWVbd4=
 -----END CERTIFICATE-----
-)PEM";
+)EOF";;
 }
