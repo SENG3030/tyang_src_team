@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "audio_config.h"
 
 namespace receiver_config {
 constexpr uint32_t serialBaud = 115200;
@@ -16,8 +17,10 @@ constexpr const char *topics[] = {
     "sht30/humidity",
     "imu/sample",
     "control/display/mode",
+    audio_config::metaTopicSuffix,
+    audio_config::bytesTopicSuffix,
 };
 constexpr size_t topicCount = sizeof(topics) / sizeof(topics[0]);
 
-enum Topic : size_t { QmpTemperature, QmpPressure, ShtTemperature, ShtHumidity, ImuSample, DisplayMode };
+enum Topic : size_t { QmpTemperature, QmpPressure, ShtTemperature, ShtHumidity, ImuSample, DisplayMode, MicMeta, MicBytes };
 }

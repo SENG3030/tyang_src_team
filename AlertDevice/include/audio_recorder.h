@@ -16,3 +16,8 @@ void audio_loop();
 
 bool audio_pause(RecordedAudio &clip);
 bool audio_resume();
+
+// Only playback needs to stop capture to switch the shared audio hardware.
+// Receiving audio never reads or writes the recording buffer.
+void audio_suspend_for_playback();
+void audio_resume_after_playback();

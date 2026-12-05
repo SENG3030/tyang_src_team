@@ -11,24 +11,29 @@
 #include <esp_heap_caps.h>
 
 #include "audio_config.h"
+#include "heap_monitor.h"
 
 namespace {
 int16_t *recording = nullptr;
 size_t nextBlock = 0;
 size_t validBlocks = 0;
 bool micReady = false;
+bool pausedForPlayback = false;
 }
 
 bool audio_begin()
 {
     if (!recording) {
+        heap_monitor_snapshot("before_record_buffer_alloc");
         recording = static_cast<int16_t *>(heap_caps_malloc(
-            audio_config::capacitySamples * sizeof(int16_t), MALLOC_CAP_8BIT));
+            audio_config::capacitySamples * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        heap_monitor_snapshot(recording ? "record_buffer_allocated" : "record_buffer_alloc_failed");
     }
     if (!recording) {
         M5.Mic.end();
         micReady = false;
-        Serial.println("AUDIO ERROR: cannot allocate 96000-byte recording buffer");
+        Serial.printf("AUDIO ERROR: cannot allocate %u-byte recording buffer\n",
+                      unsigned(audio_config::capacitySamples * sizeof(int16_t)));
         return false;
     }
     // Configure only while the asynchronous capture task is stopped.
@@ -43,10 +48,13 @@ bool audio_begin()
 
 bool audio_resume()
 {
+    if (pausedForPlayback) return false;
     if (micReady) return true;
+    if (M5.Speaker.isRunning()) M5.Speaker.end();
     micReady = recording && M5.Mic.begin();
     Serial.println(micReady ? "AUDIO REC: recording"
                             : "AUDIO ERROR: microphone start failed");
+    heap_monitor_snapshot(micReady ? "recording_started" : "recording_start_failed");
     return micReady;
 }
 
@@ -90,6 +98,7 @@ bool audio_pause(RecordedAudio &clip)
     M5.Mic.end();
     micReady = false;
 
+    heap_monitor_snapshot("recording_paused");
     const size_t samples = validBlocks * audio_config::blockSamples;
     if (!samples) {
         Serial.println("AUDIO SKIP: no audio recorded yet");
@@ -103,4 +112,21 @@ bool audio_pause(RecordedAudio &clip)
     clip.second = recording;
     clip.secondSamples = samples - clip.firstSamples;
     return true;
+}
+
+void audio_suspend_for_playback()
+{
+    // The recording buffer stays allocated and belongs only to the recorder.
+    // Discard capture counters because end() can stop an unfinished request.
+    M5.Mic.end();
+    micReady = false;
+    nextBlock = validBlocks = 0;
+    pausedForPlayback = true;
+    heap_monitor_snapshot("recording_paused_for_playback");
+}
+
+void audio_resume_after_playback()
+{
+    pausedForPlayback = false;
+    audio_resume();
 }

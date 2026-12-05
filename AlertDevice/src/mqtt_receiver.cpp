@@ -4,7 +4,6 @@
  * Tian Yang
  * Zhizheng Dong
  */
-#include <esp_heap_caps.h>
 #include "mqtt_receiver.h"
 
 #include <Arduino.h>
@@ -13,6 +12,8 @@
 #include <WiFiClientSecure.h>
 
 #include "audio_config.h"
+#include "audio_playback.h"
+#include "heap_monitor.h"
 #include "receiver_config.h"
 #include "secrets.h"
 #include "telemetry.h"
@@ -83,16 +84,10 @@ void connectToMQTTBroker(void)
     String client_id = "esp32-client-" + String(WiFi.macAddress());
     client_id.replace(":", "");
     Serial.printf("Connecting to MQTT Broker as %s.....\n", client_id.c_str());
-    Serial.printf(
-    "[HEAP before TLS] free=%u, largest=%u, min=%u bytes\n",
-    unsigned(heap_caps_get_free_size(
-        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-    unsigned(heap_caps_get_largest_free_block(
-        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-    unsigned(heap_caps_get_minimum_free_size(
-        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))
-);
-    if (client.connect(client_id.c_str(), local_config::mqttUsername, local_config::mqttPassword))
+    heap_monitor_snapshot("before_tls");
+    const bool connected = client.connect(client_id.c_str(), local_config::mqttUsername, local_config::mqttPassword);
+    heap_monitor_snapshot(connected ? "tls_connected" : "tls_failed");
+    if (connected)
     {
         // Each clean session starts with no subscriptions.
         for (auto &subscribed : subscriptions)
@@ -116,6 +111,14 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
     {
         if (fullTopics[i] != topic)
             continue;
+        if (i == MicMeta) {
+            audio_receive_meta(payload, length, millis());
+            return;
+        }
+        if (i == MicBytes) {
+            audio_receive_bytes(payload, length, millis());
+            return;
+        }
         if (applyMessage(*receiver, i, payload, length, millis()))
         {
             if (i != DisplayMode)
@@ -177,6 +180,7 @@ void mqtt_loop(void)
 {
     if (!client.connected())
     {
+        audio_playback_reset();
         connectToMQTTBroker();
     }
     if (!client.connected())
@@ -204,6 +208,7 @@ void mqtt_set_receiving(bool enabled)
         return;
     }
     mqtt_receiving = enabled;
+    if (!enabled) audio_playback_reset();
     if (enabled)
     {
         clearReadings(*receiver);

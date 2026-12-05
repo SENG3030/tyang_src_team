@@ -13,6 +13,7 @@
 
 #include "audio_config.h"
 #include "audio_recorder.h"
+#include "heap_monitor.h"
 #include "mqtt_receiver.h"
 
 namespace {
@@ -40,18 +41,30 @@ bool mqtt_publish_audio(const RecordedAudio &clip, uint32_t sampleRate)
     }
 
     mqtt_loop();
-    const size_t total = clip.firstSamples + clip.secondSamples;
     const uint32_t clipId = esp_random();
+    heap_monitor_snapshot("audio_send_begin");
+    const size_t total = clip.firstSamples + clip.secondSamples;
+    char metadata[32];
+    const int metadataLength = snprintf(metadata, sizeof(metadata), "numbytes: %u",
+                                        unsigned(total * sizeof(int16_t)));
+    if (!mqtt_publish_binary(metaTopicSuffix,
+                             reinterpret_cast<const uint8_t *>(metadata),
+                             static_cast<size_t>(metadataLength))) {
+        Serial.println("AUDIO SEND FAILED: microphone metadata");
+        heap_monitor_snapshot("audio_send_failed");
+        return false;
+    }
+
     static uint8_t packet[headerBytes + chunkSamples * sizeof(int16_t)];
     memcpy(packet, "M5A1", 4);
     writeU32(packet + 4, clipId);
     writeU32(packet + 8, sampleRate);
     writeU32(packet + 12, total);
-    packet[22] = 1;
-    packet[23] = 16;
+    packet[22] = channels;
+    packet[23] = bitsPerSample;
 
-    // Publish independent small messages: the 96000-byte clip exceeds
-    // PubSubClient's 16-bit MQTT packet length. Do not allocate a second clip.
+    // Publish independent chunks to keep the MQTT buffer small without
+    // allocating another full-clip copy.
     for (size_t offset = 0; offset < total; offset += chunkSamples) {
         const size_t count = min(chunkSamples, total - offset);
         writeU32(packet + 16, offset);
@@ -67,14 +80,16 @@ bool mqtt_publish_audio(const RecordedAudio &clip, uint32_t sampleRate)
                    clip.second + (offset + fromFirst - clip.firstSamples),
                    (count - fromFirst) * sizeof(int16_t));
         }
-        if (!mqtt_publish_binary(topicSuffix, packet,
+        if (!mqtt_publish_binary(bytesTopicSuffix, packet,
                                  headerBytes + count * sizeof(int16_t))) {
             Serial.printf("AUDIO SEND FAILED: clip=%08lx sample=%u\n",
                           static_cast<unsigned long>(clipId), unsigned(offset));
+            heap_monitor_snapshot("audio_send_failed");
             return false;
         }
         delay(1);
     }
+    heap_monitor_snapshot("audio_send_end");
     Serial.printf("Audio sent: clip=%08lx, samples=%u, rate=%lu, chunks=%u\n",
                   static_cast<unsigned long>(clipId), unsigned(total),
                   static_cast<unsigned long>(sampleRate),
