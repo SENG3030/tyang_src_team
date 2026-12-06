@@ -10,6 +10,7 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <cstring>
 
 #include "audio_config.h"
 #include "audio_playback.h"
@@ -158,18 +159,18 @@ void setup_mqtt(void)
 bool mqtt_publish_binary(const char *topicSuffix, const uint8_t *payload, size_t length)
 {
     if (!mqttBufferReady || !client.connected()) {
-        Serial.println("AUDIO SKIP: MQTT buffer or broker unavailable");
+        Serial.println("MQTT PUBLISH SKIP: buffer or broker unavailable");
         return false;
     }
     const String topic = String(local_config::mqttBase) + topicSuffix;
     // MQTT's maximum fixed header is five bytes, plus two for topic length.
     if (!payload || !length || length + topic.length() + 7 > client.getBufferSize()) {
-        Serial.println("AUDIO ERROR: MQTT packet exceeds buffer");
+        Serial.println("MQTT PUBLISH ERROR: packet exceeds buffer");
         return false;
     }
     if (!client.publish(topic.c_str(), payload, static_cast<unsigned int>(length), false)) {
         transport.stop();
-        Serial.println("AUDIO ERROR: MQTT publish failed; transport closed");
+        Serial.println("MQTT PUBLISH ERROR: publish failed; transport closed");
         return false;
     }
     // Keep existing receive callbacks and MQTT keepalive active while sending.
@@ -199,6 +200,18 @@ void mqtt_loop(void)
 bool mqtt_is_receiving()
 {
     return mqtt_receiving;
+}
+
+bool mqtt_is_connected()
+{
+    return client.connected();
+}
+
+bool mqtt_publish_telemetry(size_t topicIndex, const char *payload)
+{
+    if (topicIndex > receiver_config::ImuSample || !payload || !*payload) return false;
+    return mqtt_publish_binary(receiver_config::topics[topicIndex],
+                               reinterpret_cast<const uint8_t *>(payload), std::strlen(payload));
 }
 
 void mqtt_set_receiving(bool enabled)

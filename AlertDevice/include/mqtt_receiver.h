@@ -12,6 +12,10 @@ void setup_mqtt(void);
 void mqtt_loop(void);
 bool mqtt_is_receiving();
 void mqtt_set_receiving(bool enabled);
+bool mqtt_is_connected();
+// Only sensor indices QmpTemperature through ImuSample are accepted. Topics
+// come from receiver_config, matching the existing subscribed payload formats.
+bool mqtt_publish_telemetry(size_t topicIndex, const char *payload);
 
 // Publishes binary data below the existing MQTT base, using the same client.
 // Services incoming messages between chunks; never reconnects midway through

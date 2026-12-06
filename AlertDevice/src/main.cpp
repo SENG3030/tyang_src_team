@@ -15,6 +15,7 @@
 #include "mqtt_audio.h"
 #include "mqtt_receiver.h"
 #include "receiver_config.h"
+#include "sensor_sender.h"
 #include "telemetry.h"
 
 namespace
@@ -25,7 +26,7 @@ namespace
 void setup()
 {
     auto config = M5.config();
-    config.internal_imu = false;
+    config.internal_imu = true;
     config.internal_mic = true;
     config.internal_spk = true;
     M5.begin(config);
@@ -34,6 +35,8 @@ void setup()
     heap_monitor_snapshot("boot");
     setupDisplay();
     heap_monitor_snapshot("display_ready");
+    sensor_sender_begin();
+    heap_monitor_snapshot("sensors_ready");
     audio_begin();
     mqtt_bind_receiver(state);
     setup_wifi();
@@ -68,6 +71,7 @@ void loop()
     mqtt_loop();
     audio_playback_loop(millis());
     audio_loop();
+    sensor_sender_loop(millis());
     refreshDisplay(state, mqtt_is_receiving(), millis());
     delay(1);
 }
