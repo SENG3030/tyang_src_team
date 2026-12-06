@@ -15,29 +15,33 @@
 namespace {
 // Keep RGB565 values typed as uint16_t through the M5GFX calls.
 constexpr uint16_t waitingColor = TFT_LIGHTGREY;
-constexpr uint16_t labelColor = TFT_WHITE;
-constexpr uint16_t backgroundColor = TFT_BLACK;
 constexpr uint32_t redrawIntervalMs = 80;
+constexpr uint8_t textSize = 2;
 M5Canvas canvas(&M5.Display);
 bool canvasReady = false;
 
 void drawText(lgfx::LGFXBase &display, int x, int y, const char *value, uint16_t color,
-              uint8_t size = 1, bool alignRight = false)
+              bool alignRight = false)
 {
-    display.setTextSize(size);
+    display.setTextSize(textSize);
     display.setTextColor(color);
     display.setTextDatum(alignRight ? top_right : top_left);
     display.drawString(value, x, y);
 }
 
-uint16_t valueColor(ReadingStatus status)
+uint16_t foregroundColor(bool sendingEnabled)
+{
+    return sendingEnabled ? TFT_BLACK : TFT_WHITE;
+}
+
+uint16_t valueColor(ReadingStatus status, bool sendingEnabled)
 {
     switch (status) {
-    case ReadingStatus::Fresh: return TFT_GREEN;
-    case ReadingStatus::Stale: return TFT_RED;
-    case ReadingStatus::Waiting: return waitingColor;
+    case ReadingStatus::Fresh: return foregroundColor(sendingEnabled);
+    case ReadingStatus::Stale: return sendingEnabled ? TFT_MAROON : TFT_YELLOW;
+    case ReadingStatus::Waiting: return sendingEnabled ? uint16_t(TFT_BLACK) : waitingColor;
     }
-    return waitingColor;
+    return foregroundColor(sendingEnabled);
 }
 
 ReadingStatus status(const ScalarReading &value, uint32_t now)
@@ -55,21 +59,29 @@ unsigned visibleStatus(const ReceiverState &state, uint32_t now)
 }
 
 void drawReading(lgfx::LGFXBase &display, const ScalarReading &reading, int y, const char *label,
-                 const char *unit, uint32_t now)
+                 const char *unit, uint32_t now, bool sendingEnabled)
 {
     const ReadingStatus quality = status(reading, now);
     char value[32] = "--";
     if (reading.valid) snprintf(value, sizeof(value), "%.2f %s", reading.value, unit);
-    drawText(display, 12, y + 4, label, labelColor);
-    drawText(display, display.width() - 12, y, value, valueColor(quality), 2, true);
+    // Separate label and value rows leave room for full-size text and units.
+    drawText(display, 12, y, label, foregroundColor(sendingEnabled));
+    drawText(display, display.width() - 12, y + 20, value, valueColor(quality, sendingEnabled), true);
 }
 
-void drawImu(lgfx::LGFXBase &display, const ImuReading &imu, uint32_t now)
+void drawImu(lgfx::LGFXBase &display, const ImuReading &imu, uint32_t now, bool sendingEnabled)
 {
-    const uint16_t color = valueColor(readingStatus(imu.valid, imu.updatedAt, now));
-    const int middle = display.width() / 2;
-    drawText(display, 12, 12, "ACCEL (g)", labelColor);
-    drawText(display, middle + 12, 12, "GYRO (deg/s)", labelColor);
+    const uint16_t color = valueColor(readingStatus(imu.valid, imu.updatedAt, now), sendingEnabled);
+    const uint16_t labelColor = foregroundColor(sendingEnabled);
+    const int accelRight = display.width() / 2 - 8;
+    const int gyroRight = display.width() - 12;
+    // One shared axis column and separate unit rows fit both data columns.
+    drawText(display, accelRight, 8, "ACCEL", labelColor, true);
+    drawText(display, gyroRight, 8, "GYRO", labelColor, true);
+    drawText(display, accelRight, 28, "g", labelColor, true);
+    drawText(display, gyroRight, 28, "deg/s", labelColor, true);
+    const int firstRow = 54;
+    const int rowStep = (display.height() - firstRow - 16 - 8) / 2;
     for (size_t axis = 0; axis < 3; ++axis) {
         const char label[] = {"XYZ"[axis], '\0'};
         char accel[16] = "--";
@@ -78,31 +90,31 @@ void drawImu(lgfx::LGFXBase &display, const ImuReading &imu, uint32_t now)
             snprintf(accel, sizeof(accel), "%.2f", imu.values[axis]);
             snprintf(gyro, sizeof(gyro), "%.2f", imu.values[axis + 3]);
         }
-        const int y = 38 + int(axis) * 29;
-        drawText(display, 8, y + 4, label, labelColor);
-        drawText(display, middle - 8, y, accel, color, 2, true);
-        drawText(display, middle + 8, y + 4, label, labelColor);
-        drawText(display, display.width() - 8, y, gyro, color, 2, true);
+        const int y = firstRow + int(axis) * rowStep;
+        drawText(display, 12, y, label, labelColor);
+        drawText(display, accelRight, y, accel, color, true);
+        drawText(display, gyroRight, y, gyro, color, true);
     }
 }
 
-void draw(const ReceiverState &state, bool receiving, uint32_t now)
+void draw(const ReceiverState &state, bool sendingEnabled, uint32_t now)
 {
     using namespace receiver_config;
     lgfx::LGFXBase &display = canvasReady ? static_cast<lgfx::LGFXBase &>(canvas) : M5.Display;
     display.startWrite();
-    display.fillScreen(backgroundColor);
-    if (!receiving) {
-        drawText(display, 12, 55, "DATA PAUSED", labelColor, 2);
-    } else if (state.page == Page::Imu) {
-        drawImu(display, state.imu, now);
+    const uint16_t background = sendingEnabled ? TFT_GREEN : TFT_BLUE;
+    display.fillScreen(background);
+    if (state.page == Page::Imu) {
+        drawImu(display, state.imu, now, sendingEnabled);
     } else {
         const bool qmp = state.page == Page::Qmp;
         const size_t first = qmp ? QmpTemperature : ShtTemperature;
-        drawText(display, 12, 13, qmp ? "QMP" : "SHT30", labelColor, 2);
-        drawReading(display, state.environment[first], 50, "Temperature", "C", now);
-        drawReading(display, state.environment[first + 1], 91,
-                    qmp ? "Pressure" : "Humidity", qmp ? "Pa" : "% RH", now);
+        drawText(display, 12, 8, qmp ? "QMP" : "SHT30", foregroundColor(sendingEnabled));
+        const int firstRow = 36;
+        const int rowStep = (display.height() - firstRow - 8) / 2;
+        drawReading(display, state.environment[first], firstRow, "Temperature", "C", now, sendingEnabled);
+        drawReading(display, state.environment[first + 1], firstRow + rowStep,
+                    qmp ? "Pressure" : "Humidity", qmp ? "Pa" : "% RH", now, sendingEnabled);
     }
     display.endWrite();
     if (canvasReady) canvas.pushSprite(0, 0);
@@ -117,24 +129,24 @@ void setupDisplay()
     // canvasReady = canvas.createSprite(M5.Display.width(), M5.Display.height()) != nullptr;
 }
 
-void refreshDisplay(const ReceiverState &state, bool receiving, uint32_t now)
+void refreshDisplay(const ReceiverState &state, bool sendingEnabled, uint32_t now)
 {
     static bool initialized = false;
     static Page lastPage = Page::Qmp;
-    static bool lastReceiving = false;
+    static bool lastSending = false;
     static uint32_t lastRevision = 0;
     static uint32_t lastDraw = 0;
     static unsigned lastStatus = 0;
 
-    const unsigned quality = receiving ? visibleStatus(state, now) : 0;
-    const bool layoutChanged = !initialized || state.page != lastPage || receiving != lastReceiving;
-    const bool dataChanged = receiving && (state.revision != lastRevision || quality != lastStatus);
+    const unsigned quality = visibleStatus(state, now);
+    const bool layoutChanged = !initialized || state.page != lastPage || sendingEnabled != lastSending;
+    const bool dataChanged = state.revision != lastRevision || quality != lastStatus;
     if (!layoutChanged && (!dataChanged || now - lastDraw < redrawIntervalMs)) return;
 
-    draw(state, receiving, now);
+    draw(state, sendingEnabled, now);
     initialized = true;
     lastPage = state.page;
-    lastReceiving = receiving;
+    lastSending = sendingEnabled;
     lastRevision = state.revision;
     lastDraw = now;
     lastStatus = quality;

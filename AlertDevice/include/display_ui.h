@@ -5,4 +5,4 @@
 struct ReceiverState;
 
 void setupDisplay();
-void refreshDisplay(const ReceiverState &state, bool receiving, uint32_t now);
+void refreshDisplay(const ReceiverState &state, bool sendingEnabled, uint32_t now);

@@ -34,6 +34,7 @@ void setup()
     heap_monitor_begin();
     heap_monitor_snapshot("boot");
     setupDisplay();
+    refreshDisplay(state, sensor_sender_is_enabled(), millis());
     heap_monitor_snapshot("display_ready");
     sensor_sender_begin();
     heap_monitor_snapshot("sensors_ready");
@@ -51,13 +52,13 @@ void loop()
     M5.update();
     if (M5.BtnPWR.wasClicked())
     {
-        mqtt_set_receiving(!mqtt_is_receiving());
+        sensor_sender_set_enabled(!sensor_sender_is_enabled());
     }
-    else if (mqtt_is_receiving() && M5.BtnB.wasClicked())
+    else if (M5.BtnB.wasClicked())
     {
         selectPage(state, nextPage(state.page), "local");
     }
-    else if (mqtt_is_receiving() && M5.BtnA.wasClicked())
+    else if (M5.BtnA.wasClicked())
     {
         RecordedAudio clip;
         if (audio_pause(clip))
@@ -72,6 +73,6 @@ void loop()
     audio_playback_loop(millis());
     audio_loop();
     sensor_sender_loop(millis());
-    refreshDisplay(state, mqtt_is_receiving(), millis());
+    refreshDisplay(state, sensor_sender_is_enabled(), millis());
     delay(1);
 }

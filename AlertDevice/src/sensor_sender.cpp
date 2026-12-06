@@ -20,6 +20,7 @@
 
 namespace {
 QMP6988 qmp;
+bool sendingEnabled = true;
 bool qmpReady = false;
 bool shtReady = false;
 bool shtPending = false;
@@ -108,7 +109,7 @@ void qmpReadFailed(const char *field)
 void publishPayload(size_t topic, const char *payload)
 {
     // Keep sampling during a network outage; send fresh readings next cycle.
-    if (!mqtt_is_connected()) return;
+    if (!sendingEnabled || !mqtt_is_connected()) return;
     const bool sent = mqtt_publish_telemetry(topic, payload);
     Serial.printf("TX %s %s %s\n", receiver_config::topics[topic], payload, sent ? "OK" : "FAILED");
 }
@@ -245,4 +246,16 @@ void sensor_sender_loop(uint32_t now)
     }
     sampleImu();
     if (shtReady && !shtPending) startShtMeasurement();
+}
+
+bool sensor_sender_is_enabled()
+{
+    return sendingEnabled;
+}
+
+void sensor_sender_set_enabled(bool enabled)
+{
+    if (sendingEnabled == enabled) return;
+    sendingEnabled = enabled;
+    Serial.printf("DATA SENDING %s\n", enabled ? "ON" : "OFF");
 }
