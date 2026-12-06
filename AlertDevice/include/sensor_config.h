@@ -11,5 +11,7 @@ constexpr uint16_t i2cTimeoutMs = 20;
 constexpr uint8_t shtAddress = 0x44;
 constexpr uint8_t qmpAddress = 0x70;
 constexpr uint32_t sampleIntervalMs = 1000;
+constexpr uint32_t qmpRetryMs = 2000;
+constexpr uint8_t qmpReadFailureLimit = 3;
 constexpr uint32_t shtConversionMs = 20;
 }
