@@ -10,8 +10,6 @@ void connectToMQTTBroker(void);
 void mqttCallback(char *topic, byte *payload, unsigned int length);
 void setup_mqtt(void);
 void mqtt_loop(void);
-bool mqtt_is_receiving();
-void mqtt_set_receiving(bool enabled);
 bool mqtt_is_connected();
 // Only sensor indices QmpTemperature through ImuSample are accepted. Topics
 // come from receiver_config, matching the existing subscribed payload formats.
