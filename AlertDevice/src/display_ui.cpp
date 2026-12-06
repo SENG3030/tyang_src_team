@@ -8,6 +8,7 @@
 #include "display_ui.h"
 
 #include <M5Unified.h>
+#include <cstring>
 
 #include "receiver_config.h"
 #include "telemetry.h"
@@ -27,6 +28,24 @@ void drawText(lgfx::LGFXBase &display, int x, int y, const char *value, uint16_t
     display.setTextColor(color);
     display.setTextDatum(alignRight ? top_right : top_left);
     display.drawString(value, x, y);
+}
+
+void drawHeader(lgfx::LGFXBase &display, const char *userId, const char *sensor, uint16_t color)
+{
+    display.setTextSize(textSize);
+    const int available = display.width() - 24 - display.textWidth(sensor);
+    char visible[sourceUserIdCapacity + 3];
+    snprintf(visible, sizeof(visible), "%s", userId[0] ? userId : "--");
+    if (display.textWidth(visible) > available) {
+        size_t length = strlen(visible);
+        do {
+            --length;
+            while (length && (uint8_t(visible[length]) & 0xc0) == 0x80) --length;
+            memcpy(visible + length, "...", 4);
+        } while (length && display.textWidth(visible) > available);
+    }
+    drawText(display, 6, 8, visible, color);
+    drawText(display, display.width() - 6, 8, sensor, color, true);
 }
 
 uint16_t foregroundColor(bool sendingEnabled)
@@ -73,15 +92,20 @@ void drawImu(lgfx::LGFXBase &display, const ImuReading &imu, uint32_t now, bool 
 {
     const uint16_t color = valueColor(readingStatus(imu.valid, imu.updatedAt, now), sendingEnabled);
     const uint16_t labelColor = foregroundColor(sendingEnabled);
-    const int accelRight = display.width() / 2 - 8;
-    const int gyroRight = display.width() - 12;
-    // One shared axis column and separate unit rows fit both data columns.
-    drawText(display, accelRight, 8, "ACCEL", labelColor, true);
-    drawText(display, gyroRight, 8, "GYRO", labelColor, true);
-    drawText(display, accelRight, 28, "g", labelColor, true);
-    drawText(display, gyroRight, 28, "deg/s", labelColor, true);
-    const int firstRow = 54;
-    const int rowStep = (display.height() - firstRow - 16 - 8) / 2;
+    const int accelRight = display.width() / 2 - 4;
+    const int gyroRight = display.width() - 6;
+    const int separator = display.width() / 2 + 8;
+    // A shared source header stays at the same position as on the other pages.
+    // Separate column names and units keep the six readings easy to compare.
+    display.drawFastHLine(6, 28, display.width() - 12, labelColor);
+    drawText(display, accelRight, 32, "ACCEL", labelColor, true);
+    drawText(display, gyroRight, 32, "GYRO", labelColor, true);
+    drawText(display, accelRight, 50, "g", labelColor, true);
+    drawText(display, gyroRight, 50, "deg/s", labelColor, true);
+    display.drawFastHLine(6, 69, display.width() - 12, labelColor);
+    display.drawLine(separator, 32, separator, display.height() - 6, labelColor);
+    const int firstRow = 74;
+    const int rowStep = (display.height() - firstRow - 16 - 4) / 2;
     for (size_t axis = 0; axis < 3; ++axis) {
         const char label[] = {"XYZ"[axis], '\0'};
         char accel[16] = "--";
@@ -91,7 +115,7 @@ void drawImu(lgfx::LGFXBase &display, const ImuReading &imu, uint32_t now, bool 
             snprintf(gyro, sizeof(gyro), "%.2f", imu.values[axis + 3]);
         }
         const int y = firstRow + int(axis) * rowStep;
-        drawText(display, 12, y, label, labelColor);
+        drawText(display, 6, y, label, labelColor);
         drawText(display, accelRight, y, accel, color, true);
         drawText(display, gyroRight, y, gyro, color, true);
     }
@@ -104,12 +128,13 @@ void draw(const ReceiverState &state, bool sendingEnabled, uint32_t now)
     display.startWrite();
     const uint16_t background = sendingEnabled ? TFT_GREEN : TFT_BLUE;
     display.fillScreen(background);
+    const char *sensor = state.page == Page::Imu ? "IMU" : state.page == Page::Qmp ? "QMP" : "SHT30";
+    drawHeader(display, state.sourceUsers[size_t(state.page)], sensor, foregroundColor(sendingEnabled));
     if (state.page == Page::Imu) {
         drawImu(display, state.imu, now, sendingEnabled);
     } else {
         const bool qmp = state.page == Page::Qmp;
         const size_t first = qmp ? QmpTemperature : ShtTemperature;
-        drawText(display, 12, 8, qmp ? "QMP" : "SHT30", foregroundColor(sendingEnabled));
         const int firstRow = 36;
         const int rowStep = (display.height() - firstRow - 8) / 2;
         drawReading(display, state.environment[first], firstRow, "Temperature", "C", now, sendingEnabled);

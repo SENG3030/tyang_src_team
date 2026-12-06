@@ -246,7 +246,7 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
         Serial.printf("RX OTHER %s bytes=%u (no display decoder)\n", topic, length);
         return;
     }
-    if (receiver && applyMessage(*receiver, i, payload, length, millis()))
+    if (receiver && applyMessage(*receiver, i, payload, length, millis(), topic))
     {
         if (i != DisplayMode)
             Serial.printf("RX %s %.*s\n", topic, int(length), reinterpret_cast<const char *>(payload));
@@ -260,7 +260,6 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
 void setup_mqtt(void)
 {
     Serial.println("MQTT SETUP");
-    const char *controller = subscription_config::controllerId[0] ? subscription_config::controllerId : local_config::mqttUsername;
     const char *device = subscription_config::deviceId[0] ? subscription_config::deviceId : local_config::mqttUsername;
     size_t prefixLength = strlen(local_config::mqttBase);
     while (prefixLength && local_config::mqttBase[prefixLength - 1] == '/') --prefixLength;
@@ -269,7 +268,7 @@ void setup_mqtt(void)
                                   ? String(subscription_config::controlNamespace)
                                   : String(local_config::mqttBase).substring(0, prefixLength);
     if (controlNamespace.length() && !controlNamespace.endsWith("/")) controlNamespace = controlNamespace + "/";
-    const String controlBase = controlNamespace + controller + "/" + device + "/";
+    const String controlBase = controlNamespace + device + "/";
     controlTopics[0] = controlBase + "subscribe";
     controlTopics[1] = controlBase + "unsubscribe";
     Serial.printf("CONTROL CHANNELS: %s ; %s\n", controlTopics[0].c_str(), controlTopics[1].c_str());
