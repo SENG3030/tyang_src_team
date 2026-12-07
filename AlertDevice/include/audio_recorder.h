@@ -20,4 +20,6 @@ bool audio_resume();
 // Only playback needs to stop capture to switch the shared audio hardware.
 // Receiving audio never reads or writes the recording buffer.
 void audio_suspend_for_playback();
+// Drain the short capture queue and preserve completed recording blocks for a beep.
+bool audio_suspend_for_feedback();
 void audio_resume_after_playback();

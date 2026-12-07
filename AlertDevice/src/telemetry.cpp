@@ -33,9 +33,24 @@ bool parseValues(const uint8_t *payload, size_t length, float *values, size_t co
     return true;
 }
 
-bool matches(const uint8_t *payload, size_t length, const char *name)
+Page topicPage(size_t topic)
 {
-    return length == strlen(name) && memcmp(payload, name, length) == 0;
+    return topic == receiver_config::ImuSample ? Page::Imu
+           : topic < receiver_config::ShtTemperature ? Page::Qmp : Page::Sht30;
+}
+
+bool sameDisplayGroup(const ReceiverState &state, size_t topic, const char *identity)
+{
+    if (!state.displayTopic[0] || state.page != topicPage(topic)) return false;
+    if (topic == receiver_config::ImuSample) return strcmp(state.displayTopic, identity) == 0;
+    // QMP temperature/pressure and SHT30 temperature/humidity share a page.
+    // Compare the entire parent topic, so different publishers or streams never mix.
+    const char *selectedEnd = strrchr(state.displayTopic, '/');
+    const char *incomingEnd = strrchr(identity, '/');
+    if (!selectedEnd || !incomingEnd) return false;
+    const size_t prefixLength = size_t(selectedEnd - state.displayTopic);
+    return prefixLength == size_t(incomingEnd - identity) &&
+           memcmp(state.displayTopic, identity, prefixLength) == 0;
 }
 
 void updateSourceUser(ReceiverState &state, size_t topic, const char *sourceTopic)
@@ -107,6 +122,7 @@ Page nextPage(Page page)
 
 void selectPage(ReceiverState &state, Page page, const char *source)
 {
+    if (state.displayLocked && state.page != page) return;
     state.page = page;
     ++state.revision;
     Serial.printf("PAGE %s %s\n", pageName(page), source);
@@ -117,37 +133,53 @@ void clearReadings(ReceiverState &state)
     for (auto &reading : state.environment) reading.valid = false;
     state.imu.valid = false;
     memset(state.sourceUsers, 0, sizeof(state.sourceUsers));
+    state.displayTopic[0] = '\0';
+    state.displayLocked = false;
     ++state.revision;
+}
+
+bool unlockDisplay(ReceiverState &state)
+{
+    if (!state.displayLocked) return false;
+    state.displayLocked = false;
+    ++state.revision;
+    Serial.printf("DISPLAY READY previous=%s\n", state.displayTopic);
+    return true;
 }
 
 bool applyMessage(ReceiverState &state, size_t topic, const uint8_t *payload, size_t length, uint32_t now,
                   const char *sourceTopic)
 {
     using namespace receiver_config;
-    if (topic == DisplayMode) {
-        const Page pages[] = {Page::Qmp, Page::Sht30, Page::Imu};
-        for (Page page : pages) {
-            if (matches(payload, length, pageName(page))) {
-                selectPage(state, page, "remote");
-                return true;
-            }
-        }
-        return false;
+    // Audio and subscription control are handled independently by MQTT. The
+    // legacy display/mode command cannot override automatic topic selection.
+    if (topic > ImuSample) return false;
+    float values[6];
+    if (!payload || !parseValues(payload, length, values, topic == ImuSample ? 6 : 1)) return false;
+    const char *identity = sourceTopic ? sourceTopic : topics[topic];
+    const size_t topicLength = strlen(identity);
+    if (!topicLength || topicLength >= sizeof(state.displayTopic)) return false;
+    // The selected publisher/sensor page refreshes both of its measurements.
+    const bool sameGroup = sameDisplayGroup(state, topic, identity);
+    if (state.displayLocked && !sameGroup) return true;
+    const bool acquired = !state.displayLocked;
+    if (acquired) {
+        if (!sameGroup) clearReadings(state);
+        memcpy(state.displayTopic, identity, topicLength + 1);
+        state.page = topicPage(topic);
+        state.displayLocked = true;
+        Serial.printf("DISPLAY LOCK %s\n", identity);
+    } else {
+        Serial.printf("DISPLAY UPDATE %s\n", identity);
     }
-
+    updateSourceUser(state, topic, sourceTopic);
     if (topic == ImuSample) {
-        float values[6];
-        if (!parseValues(payload, length, values, 6)) return false;
-        updateSourceUser(state, topic, sourceTopic);
         memcpy(state.imu.values, values, sizeof(values));
         state.imu.updatedAt = now;
         state.imu.valid = true;
     } else if (topic < ImuSample) {
-        float value;
-        if (!parseValues(payload, length, &value, 1)) return false;
-        updateSourceUser(state, topic, sourceTopic);
         auto &reading = state.environment[topic];
-        reading.value = value;
+        reading.value = values[0];
         reading.updatedAt = now;
         reading.valid = true;
     } else {

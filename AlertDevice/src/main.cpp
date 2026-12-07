@@ -11,6 +11,7 @@
 #include "audio_playback.h"
 #include "audio_recorder.h"
 #include "display_ui.h"
+#include "device_motion.h"
 #include "heap_monitor.h"
 #include "mqtt_audio.h"
 #include "mqtt_receiver.h"
@@ -37,6 +38,7 @@ void setup()
     refreshDisplay(state, sensor_sender_is_enabled(), millis());
     heap_monitor_snapshot("display_ready");
     sensor_sender_begin();
+    device_motion_begin();
     heap_monitor_snapshot("sensors_ready");
     audio_begin();
     mqtt_bind_receiver(state);
@@ -50,13 +52,14 @@ void setup()
 void loop()
 {
     M5.update();
+    if (device_motion_loop(millis()) && unlockDisplay(state))
+    {
+        Serial.println("SHAKE DETECTED: display unlocked");
+        audio_request_beep();
+    }
     if (M5.BtnPWR.wasClicked())
     {
         sensor_sender_set_enabled(!sensor_sender_is_enabled());
-    }
-    else if (M5.BtnB.wasClicked())
-    {
-        selectPage(state, nextPage(state.page), "local");
     }
     else if (M5.BtnA.wasClicked())
     {

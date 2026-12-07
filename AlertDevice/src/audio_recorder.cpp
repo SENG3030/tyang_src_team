@@ -130,3 +130,15 @@ void audio_resume_after_playback()
     pausedForPlayback = false;
     audio_resume();
 }
+
+bool audio_suspend_for_feedback()
+{
+    if (pausedForPlayback) return false;
+    if (micReady) {
+        RecordedAudio ignored;
+        // Unlike PCM playback, a short readiness beep preserves recorded history.
+        audio_pause(ignored);
+    }
+    pausedForPlayback = true;
+    return true;
+}

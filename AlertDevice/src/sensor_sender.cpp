@@ -15,6 +15,7 @@
 #include <esp_system.h>
 
 #include "mqtt_receiver.h"
+#include "device_motion.h"
 #include "receiver_config.h"
 #include "sensor_config.h"
 
@@ -195,20 +196,10 @@ void sampleQmp()
 void sampleImu()
 {
     if (!M5.Imu.isEnabled()) return;
-    constexpr unsigned required = m5::IMU_Class::sensor_mask_accel | m5::IMU_Class::sensor_mask_gyro;
-    const unsigned updated = M5.Imu.update();
-    if ((updated & required) != required) {
-        Serial.println("SENSOR READ FAILED: IMU incomplete sample");
+    float values[6];
+    if (!device_motion_read(values, millis())) {
+        Serial.println("SENSOR READ FAILED: IMU incomplete or stale sample");
         return;
-    }
-    const auto data = M5.Imu.getImuData();
-    const float values[] = {data.accel.x, data.accel.y, data.accel.z,
-                            data.gyro.x, data.gyro.y, data.gyro.z};
-    for (float value : values) {
-        if (!std::isfinite(value)) {
-            Serial.println("SENSOR READ FAILED: IMU non-finite sample");
-            return;
-        }
     }
     char payload[96];
     const int length = snprintf(payload, sizeof(payload), "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f",

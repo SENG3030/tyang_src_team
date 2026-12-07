@@ -14,6 +14,7 @@
 #include "audio_config.h"
 #include "audio_recorder.h"
 #include "heap_monitor.h"
+#include "shake_config.h"
 
 namespace {
 enum class Phase { Idle, Receiving, Ready, Playing };
@@ -35,6 +36,10 @@ uint32_t metadataAt = 0;
 bool haveLastClip = false;
 uint32_t lastClipId = 0;
 uint32_t lastClipAt = 0;
+uint8_t pendingBeeps = 0;
+bool beepPlaying = false;
+uint32_t beepStarted = 0;
+uint8_t previousVolume = 0;
 
 uint16_t readU16(const uint8_t *data)
 {
@@ -89,6 +94,32 @@ int16_t *allocateReceiveBuffer(size_t samples)
     Serial.printf("AUDIO RX BUFFER: %u bytes in internal RAM\n", unsigned(bytes));
     heap_monitor_snapshot("rx_buffer_allocated");
     return buffer;
+}
+
+void finishBeep()
+{
+    if (M5.Speaker.isRunning()) M5.Speaker.end();
+    M5.Speaker.setVolume(previousVolume);
+    beepPlaying = false;
+    audio_resume_after_playback();
+    Serial.println("SHAKE BEEP DONE");
+}
+
+void startBeep()
+{
+    if (!audio_suspend_for_feedback()) return;
+    --pendingBeeps;
+    previousVolume = M5.Speaker.getVolume();
+    M5.Speaker.setVolume(shake_config::beepVolume);
+    beepStarted = millis();
+    beepPlaying = true;
+    if (!M5.Speaker.isEnabled() || !M5.Speaker.begin() ||
+        !M5.Speaker.tone(shake_config::beepFrequencyHz, shake_config::beepDurationMs, 0, false)) {
+        Serial.println("SHAKE BEEP ERROR: speaker start failed");
+        finishBeep();
+        return;
+    }
+    Serial.println("SHAKE BEEP START");
 }
 }
 
@@ -200,6 +231,10 @@ void audio_playback_reset()
 
 void audio_playback_loop(uint32_t now)
 {
+    if (beepPlaying) {
+        if (!M5.Speaker.isPlaying() || now - beepStarted >= shake_config::beepDurationMs + 1000) finishBeep();
+        else return;
+    }
     if (incoming.phase == Phase::Receiving) {
         if (now - incoming.lastPacket >= audio_config::receiveTimeoutMs) {
             Serial.println("AUDIO RX TIMEOUT: incomplete clip discarded");
@@ -233,4 +268,15 @@ void audio_playback_loop(uint32_t now)
             finish();
         }
     }
+    // Metadata, receiving bytes and PCM playback all take priority over feedback.
+    // A shake never cancels an incoming clip to make room for the readiness beep.
+    const bool metadataPending = expectedBytes && now - metadataAt < audio_config::receiveTimeoutMs;
+    if (pendingBeeps && !beepPlaying && incoming.phase == Phase::Idle && !metadataPending)
+        startBeep();
+}
+
+void audio_request_beep()
+{
+    if (pendingBeeps != UINT8_MAX) ++pendingBeeps;
+    Serial.println("SHAKE BEEP QUEUED");
 }

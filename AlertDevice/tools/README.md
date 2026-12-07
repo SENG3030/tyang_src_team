@@ -40,9 +40,42 @@ of receive subscriptions.
 Incoming topic suffixes `qmp/temperature`, `qmp/pressure`, `sht30/temperature`,
 `sht30/humidity`, `imu/sample`, `mic/meta` and `mic/bytes` use the existing
 decoders, regardless of publisher prefix. Other selected topics are received and
-logged as `RX OTHER`; arbitrary payload display and the shake-to-unlock GUI are
-separate features. The existing `control/display/mode` decoder remains available
-only if its topic is explicitly subscribed.
+logged as `RX OTHER`; arbitrary payload display is not implemented. The legacy
+`control/display/mode` command cannot override the automatic topic display lock.
+
+## Shake display lock
+
+The first valid supported sensor message selects its existing QMP, SHT30 or IMU
+page and locks the full publisher/sensor parent topic. QMP temperature/pressure
+and SHT30 temperature/humidity retain their existing two-value pages and both
+continue updating within that group. IMU is locked by its full `imu/sample` topic.
+Other publishers, sensors or namespace streams remain received without changing
+the visible readings. Thus locking is intentionally by the existing sensor page
+group rather than by a single scalar leaf topic.
+
+A physical shake unlocks the display and leaves the current readings visible
+until the next valid sensor message arrives and acquires the lock. Shake neither
+adds/removes subscriptions nor changes audio buffers or receive state. Audio and
+subscription-control messages never consume the ready-to-display state. Readiness
+feedback is queued once per actual unlock and waits for any incoming clip to
+finish before beeping; completed recording history is preserved.
+
+Shake thresholds, gesture timing and beep settings are in `include/shake_config.h`.
+The detector samples at 50 Hz independently of the data-sending switch. Sensor
+publishing reads the same fresh IMU cache instead of polling the IMU a second time.
+
+For a cooperative hardware test, upload the firmware, close other serial monitors,
+then start the following and shake only when it prints `ACTION`:
+
+```powershell
+python tools/shake_display_test.py --serial COM3 --wait 180 --log shake-test.log
+```
+
+This test resets the device, uses an isolated non-retained test subtree, checks
+page-group locking/live refresh and audio reception, then waits for a real physical
+shake. It verifies that control/audio traffic after the shake does not select a
+display topic, and that the next supported sensor message does. Its temporary
+subscription is removed on exit. It does not change the data-page layout.
 
 ## Hardware test
 
