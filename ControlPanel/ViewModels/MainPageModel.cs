@@ -1,11 +1,50 @@
-﻿using System;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ControlPanel.Service;
+using MQTTnet;
+using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Text;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ControlPanel.ViewModels
 {
-    class MainPageModel
+    public partial class MainPageModel : ObservableObject
     {
+        private const string Host = "p07da41d.ala.us-east-1.emqxsl.com";
+        private const int Port = 8883;
+        private const string Username = "tyang2896";
+        private const string Password = "2896";
+        private static readonly string ClientId = $"control-panel-{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+        private readonly MqttService _mqtt;
+
+        private const string topic = "SENG3030/Wednesday/tyang2896/tyang2896/subscribe";
+        private const string payload = "SENG3030/Wednesday/zdong3119/sht30/#";
+
+        public List<string> Devices { get; } = ["zdong3119", "delibe0152"];
+
+        public MainPageModel()
+        {
+            _mqtt = new MqttService(new MqttSettings(Host, Port, Username, Password, ClientId));
+        }
+
+        [RelayCommand]
+        private async Task ConnectAsync()
+        {
+            var success = await _mqtt.ConnectAsync();
+            if (success)
+            {
+                Debug.WriteLine("Yes");
+            }
+            else
+            {
+                Debug.WriteLine("No");
+            }
+
+            await _mqtt.DisconnectAsync();
+            Debug.WriteLine("Disconnected");
+        }
     }
 }

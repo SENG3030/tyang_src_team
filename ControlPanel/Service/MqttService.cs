@@ -1,12 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using MQTTnet;
 using System.IO;
+using System.Net.Security;
 using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using MQTTnet;
 
 namespace ControlPanel.Service;
 
@@ -32,7 +30,29 @@ internal class MqttService
             .WithClientId(settings.ClientId)
             .WithCredentials(settings.Username, settings.Password)
             .WithTlsOptions(o => o
-                .WithCertificateValidationHandler(_ => true))
+                .UseTls()
+                .WithCertificateValidationHandler(args =>
+                {
+                    const SslPolicyErrors fatal =
+                        SslPolicyErrors.RemoteCertificateNotAvailable |
+                        SslPolicyErrors.RemoteCertificateNameMismatch;
+                    if (args.Certificate is null || (args.SslPolicyErrors & fatal) != 0)
+                        return false;
+
+                    using var chain = new X509Chain();
+                    chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                    chain.ChainPolicy.CustomTrustStore.Add(_caCert);
+                    chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+
+                    if (args.Chain is not null)
+                        foreach (var element in args.Chain.ChainElements)
+                            chain.ChainPolicy.ExtraStore.Add(element.Certificate);
+
+                    var serverCert = args.Certificate as X509Certificate2
+                                     ?? new X509Certificate2(args.Certificate);
+
+                    return chain.Build(serverCert);
+                }))
             .Build();
     }
 
@@ -46,9 +66,9 @@ internal class MqttService
     }
 
 
-    internal async Task<bool> ConnectAsync(CancellationToken ct = default)
+    internal async Task<bool> ConnectAsync(CancellationToken cancellationToken = default)
     {
-        var result = await _client.ConnectAsync(_options, ct);
+        var result = await _client.ConnectAsync(_options, cancellationToken);
         if (result != null)
         {
             if (result.ResultCode == MqttClientConnectResultCode.Success)
@@ -60,9 +80,39 @@ internal class MqttService
                 return false;
             }
         }
-        else {
+        else
+        {
             return false;
         }
     }
+
+    internal async Task DisconnectAsync()
+    {
+        await _client.DisconnectAsync();
+    }
+
+    internal async Task PublishAsync(string topic, string payload)
+    {
+        var applicationMessage = new MqttApplicationMessageBuilder()
+            .WithTopic(topic)
+            .WithPayload(payload)
+            .WithRetainFlag(false)
+            .WithQualityOfServiceLevel(MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+
+        await _client.PublishAsync(applicationMessage);
+    }
+
+    internal async Task SendSubscribeAsync(string deviceId, string filter)
+        => await SendControlAsync(deviceId, "subscribe", filter);
+
+    internal async Task SendUnsubscribeAsync(string deviceId, string filter)
+        => await SendControlAsync(deviceId, "unsubscribe", filter);
+
+    private async Task SendControlAsync(string deviceId, string action, string filter)
+        => await PublishAsync(ControlTopic(deviceId, action), filter);
+
+    private string ControlTopic(string deviceId, string action)
+        => $"SENG3030/Wednesday/tyang2896/{deviceId}/{action}";
 }
 
