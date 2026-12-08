@@ -5,4 +5,4 @@
 .vscode/ipch
 tools/
 
-include/secret.h
+include/secrets.h
