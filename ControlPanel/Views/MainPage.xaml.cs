@@ -20,8 +20,9 @@ namespace ControlPanel.Views
 
             var programNode = new TreeViewNode { Content = "SENG3030" };
             var dateNode = new TreeViewNode { Content = "Wednesday" };
-            var deviceNode1 = new TreeViewNode { Content = "zdong3119" };
-            var deviceNode2 = new TreeViewNode { Content = "delibe0152" };
+            var deviceNode1 = new TreeViewNode { Content = "delibe0152" };
+            var deviceNode2 = new TreeViewNode { Content = "tyang2896" };
+            var deviceNode3 = new TreeViewNode { Content = "zdong3119" };
 
             FilterTree.RootNodes.Add(programNode);
             
@@ -38,6 +39,12 @@ namespace ControlPanel.Views
             deviceNode2.Children.Add(new() { Content = "sht30" });
             deviceNode2.Children.Add(new() { Content = "imu" });
             deviceNode2.Children.Add(new() { Content = "mic" });
+
+            dateNode.Children.Add(deviceNode3);
+            deviceNode3.Children.Add(new() { Content = "qmp" });
+            deviceNode3.Children.Add(new() { Content = "sht30" });
+            deviceNode3.Children.Add(new() { Content = "imu" });
+            deviceNode3.Children.Add(new() { Content = "mic" });
         }
 
         private void FilterTree_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)

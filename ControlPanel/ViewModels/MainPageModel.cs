@@ -53,8 +53,18 @@ namespace ControlPanel.ViewModels
             if (SelectedDevice is null || SelectedNode is null)
                 return;
 
-            var filter = GetFilter(SelectedNode);
+            var filter = GetFilter(SelectedNode) + "/#";
             await _mqtt.SendSubscribeAsync(SelectedDevice, filter);
+        }
+
+        [RelayCommand]
+        private async Task UnsubscribeAsync()
+        {
+            if (SelectedDevice is null || SelectedNode is null)
+                return;
+
+            var filter = GetFilter(SelectedNode) + "/#";
+            await _mqtt.SendUnsubscribeAsync(SelectedDevice, filter);
         }
 
         private static string GetFilter(TreeViewNode node) => node.Parent.Depth == -1 ? $"{node.Content}" : $"{GetFilter(node.Parent)}/{node.Content}";

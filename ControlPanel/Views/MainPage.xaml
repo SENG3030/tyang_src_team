@@ -49,7 +49,7 @@
                 Content="Subscribe" />
             <Button
                 Grid.Column="1"
-                Command="{x:Bind ViewModel.SubscribeCommand}"
+                Command="{x:Bind ViewModel.UnsubscribeCommand}"
                 Content="Unsubscribe" />
         </Grid>
     </Grid>
