@@ -28,9 +28,29 @@
             </Grid.ColumnDefinitions>
 
             <ListView
-                x:Name="DevicesList"
                 Grid.Column="0"
-                ItemsSource="{x:Bind ViewModel.Devices}" />
+                ItemsSource="{x:Bind ViewModel.Devices}"
+                SelectedItem="{x:Bind ViewModel.SelectedDevice, Mode=TwoWay}" />
+
+            <TreeView
+                x:Name="FilterTree"
+                Grid.Column="1"
+                ItemInvoked="FilterTree_ItemInvoked" />
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button
+                Grid.Column="0"
+                Command="{x:Bind ViewModel.SubscribeCommand}"
+                Content="Subscribe" />
+            <Button
+                Grid.Column="1"
+                Command="{x:Bind ViewModel.SubscribeCommand}"
+                Content="Unsubscribe" />
         </Grid>
     </Grid>
 </Page>

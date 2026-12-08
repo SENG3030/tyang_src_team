@@ -8,6 +8,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.UI.Xaml.Controls;
 
 namespace ControlPanel.ViewModels
 {
@@ -24,6 +25,11 @@ namespace ControlPanel.ViewModels
         private const string payload = "SENG3030/Wednesday/zdong3119/sht30/#";
 
         public List<string> Devices { get; } = ["zdong3119", "delibe0152"];
+
+        [ObservableProperty]
+        public partial string? SelectedDevice { get; set; }
+
+        public TreeViewNode? SelectedNode { get; set; }
 
         public MainPageModel()
         {
@@ -42,9 +48,18 @@ namespace ControlPanel.ViewModels
             {
                 Debug.WriteLine("No");
             }
-
-            await _mqtt.DisconnectAsync();
-            Debug.WriteLine("Disconnected");
         }
+
+        [RelayCommand]
+        private async Task SubscribeAsync()
+        {
+            if (SelectedDevice is null || SelectedNode is null)
+                return;
+
+            var filter = GetFilter(SelectedNode);
+            await _mqtt.SendSubscribeAsync(SelectedDevice, filter);
+        }
+
+        private static string GetFilter(TreeViewNode node) => node.Parent.Depth == -1 ? $"{node.Content}" : $"{GetFilter(node.Parent)}/{node.Content}";
     }
 }
