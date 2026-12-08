@@ -21,10 +21,7 @@ namespace ControlPanel.ViewModels
         private static readonly string ClientId = $"control-panel-{Guid.NewGuid().ToString("N").Substring(0, 8)}";
         private readonly MqttService _mqtt;
 
-        private const string topic = "SENG3030/Wednesday/tyang2896/tyang2896/subscribe";
-        private const string payload = "SENG3030/Wednesday/zdong3119/sht30/#";
-
-        public List<string> Devices { get; } = ["zdong3119", "delibe0152"];
+        public List<string> Devices { get; } = ["delibe0152", "tyang2896", "zdong3119"];
 
         [ObservableProperty]
         public partial string? SelectedDevice { get; set; }
