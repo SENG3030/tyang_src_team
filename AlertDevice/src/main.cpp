@@ -52,10 +52,15 @@ void setup()
 void loop()
 {
     M5.update();
-    if (device_motion_loop(millis()) && unlockDisplay(state))
+    if (device_motion_loop(millis()))
     {
-        Serial.println("SHAKE DETECTED: display unlocked");
-        audio_request_beep();
+        const bool unlocked = unlockDisplay(state);
+        if (!state.displayLocked)
+        {
+            Serial.println(unlocked ? "SHAKE DETECTED: display unlocked"
+                                    : "SHAKE DETECTED: display already unlocked");
+            audio_request_beep();
+        }
     }
     if (M5.BtnPWR.wasClicked())
     {
@@ -64,13 +69,15 @@ void loop()
     else if (M5.BtnA.wasClicked())
     {
         RecordedAudio clip;
+        bool sent = false;
         if (audio_pause(clip))
         {
             Serial.printf("AUDIO SNAPSHOT: %u samples\n",
                           unsigned(clip.firstSamples + clip.secondSamples));
-            mqtt_publish_audio(clip, audio_config::sampleRate);
+            sent = mqtt_publish_audio(clip, audio_config::sampleRate);
         }
         audio_resume();
+        if (sent) audio_request_send_success();
     }
     mqtt_loop();
     audio_playback_loop(millis());
