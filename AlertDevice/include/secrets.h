@@ -1,13 +1,13 @@
 #pragma once
 #include <stdint.h>
 namespace local_config {
-constexpr const char *wifiSsid = "BELL617";
-constexpr const char *wifiPassword = "7F15E93167DF";
+constexpr const char *wifiSsid = "Debo";
+constexpr const char *wifiPassword = "Deborah7";
 constexpr const char *mqttHost = "p07da41d.ala.us-east-1.emqxsl.com";
-constexpr const char *mqttUsername = "zdong3119";
-constexpr const char *mqttPassword = "3119";
+constexpr const char *mqttUsername = "delibe0152";
+constexpr const char *mqttPassword = "0152";
 constexpr uint16_t mqttPort = 8883;
-constexpr const char *mqttBase = "SENG3030/Wednesday/zdong3119/";
+constexpr const char *mqttBase = "SENG3030/Wednesday/delibe0152/";
 constexpr const char *mqttCa = R"EOF(
 -----BEGIN CERTIFICATE-----
 MIIDrzCCApegAwIBAgIQCDvgVpBCRrGhdWrJWZHHSjANBgkqhkiG9w0BAQUFADBh
