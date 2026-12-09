@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "audio_config.h"
+#include "audio_feedback_config.h"
 #include "audio_recorder.h"
 #include "heap_monitor.h"
 #include "shake_config.h"
@@ -37,7 +38,11 @@ bool haveLastClip = false;
 uint32_t lastClipId = 0;
 uint32_t lastClipAt = 0;
 uint8_t pendingBeeps = 0;
-bool beepPlaying = false;
+uint8_t pendingSendSuccesses = 0;
+enum class Feedback { None, Shake, SendSuccess };
+enum class FeedbackStage { FirstNote, Gap, SecondNote };
+Feedback feedback = Feedback::None;
+FeedbackStage feedbackStage = FeedbackStage::FirstNote;
 uint32_t beepStarted = 0;
 uint8_t previousVolume = 0;
 
@@ -98,28 +103,68 @@ int16_t *allocateReceiveBuffer(size_t samples)
 
 void finishBeep()
 {
+    const bool successTone = feedback == Feedback::SendSuccess;
     if (M5.Speaker.isRunning()) M5.Speaker.end();
     M5.Speaker.setVolume(previousVolume);
-    beepPlaying = false;
+    feedback = Feedback::None;
     audio_resume_after_playback();
-    Serial.println("SHAKE BEEP DONE");
+    Serial.println(successTone ? "AUDIO SEND SUCCESS TONE DONE" : "SHAKE BEEP DONE");
 }
 
 void startBeep()
 {
     if (!audio_suspend_for_feedback()) return;
-    --pendingBeeps;
+    feedback = pendingSendSuccesses ? Feedback::SendSuccess : Feedback::Shake;
+    const bool successTone = feedback == Feedback::SendSuccess;
+    if (successTone) --pendingSendSuccesses;
+    else --pendingBeeps;
     previousVolume = M5.Speaker.getVolume();
-    M5.Speaker.setVolume(shake_config::beepVolume);
+    M5.Speaker.setVolume(successTone ? audio_feedback_config::sendSuccessVolume : shake_config::beepVolume);
     beepStarted = millis();
-    beepPlaying = true;
+    feedbackStage = FeedbackStage::FirstNote;
+    const uint32_t frequency = successTone ? audio_feedback_config::sendSuccessLowHz : shake_config::beepFrequencyHz;
+    const uint32_t duration = successTone ? audio_feedback_config::sendSuccessLowMs : shake_config::beepDurationMs;
     if (!M5.Speaker.isEnabled() || !M5.Speaker.begin() ||
-        !M5.Speaker.tone(shake_config::beepFrequencyHz, shake_config::beepDurationMs, 0, false)) {
-        Serial.println("SHAKE BEEP ERROR: speaker start failed");
+        !M5.Speaker.tone(frequency, duration, 0, false)) {
+        Serial.println(successTone ? "AUDIO SEND SUCCESS TONE ERROR: speaker start failed"
+                                   : "SHAKE BEEP ERROR: speaker start failed");
         finishBeep();
         return;
     }
-    Serial.println("SHAKE BEEP START");
+    Serial.println(successTone ? "AUDIO SEND SUCCESS TONE LOW" : "SHAKE BEEP START");
+}
+
+void updateBeep(uint32_t now)
+{
+    using namespace audio_feedback_config;
+    if (feedbackStage == FeedbackStage::Gap) {
+        if (now - beepStarted < sendSuccessGapMs) return;
+        if (!M5.Speaker.tone(sendSuccessHighHz, sendSuccessHighMs, 0, false)) {
+            Serial.println("AUDIO SEND SUCCESS TONE ERROR: high note failed");
+            finishBeep();
+            return;
+        }
+        feedbackStage = FeedbackStage::SecondNote;
+        beepStarted = millis();
+        Serial.println("AUDIO SEND SUCCESS TONE HIGH");
+        return;
+    }
+    const uint32_t duration = feedback == Feedback::Shake ? shake_config::beepDurationMs
+                              : feedbackStage == FeedbackStage::FirstNote ? sendSuccessLowMs : sendSuccessHighMs;
+    if (M5.Speaker.isPlaying()) {
+        if (now - beepStarted >= duration + 1000) {
+            Serial.println(feedback == Feedback::Shake ? "SHAKE BEEP ERROR: playback timed out"
+                                                       : "AUDIO SEND SUCCESS TONE ERROR: playback timed out");
+            finishBeep();
+        }
+        return;
+    }
+    if (feedback == Feedback::SendSuccess && feedbackStage == FeedbackStage::FirstNote) {
+        feedbackStage = FeedbackStage::Gap;
+        beepStarted = now;
+    } else {
+        finishBeep();
+    }
 }
 }
 
@@ -231,9 +276,9 @@ void audio_playback_reset()
 
 void audio_playback_loop(uint32_t now)
 {
-    if (beepPlaying) {
-        if (!M5.Speaker.isPlaying() || now - beepStarted >= shake_config::beepDurationMs + 1000) finishBeep();
-        else return;
+    if (feedback != Feedback::None) {
+        updateBeep(now);
+        if (feedback != Feedback::None) return;
     }
     if (incoming.phase == Phase::Receiving) {
         if (now - incoming.lastPacket >= audio_config::receiveTimeoutMs) {
@@ -271,7 +316,8 @@ void audio_playback_loop(uint32_t now)
     // Metadata, receiving bytes and PCM playback all take priority over feedback.
     // A shake never cancels an incoming clip to make room for the readiness beep.
     const bool metadataPending = expectedBytes && now - metadataAt < audio_config::receiveTimeoutMs;
-    if (pendingBeeps && !beepPlaying && incoming.phase == Phase::Idle && !metadataPending)
+    if ((pendingSendSuccesses || pendingBeeps) && feedback == Feedback::None &&
+        incoming.phase == Phase::Idle && !metadataPending)
         startBeep();
 }
 
@@ -279,4 +325,10 @@ void audio_request_beep()
 {
     if (pendingBeeps != UINT8_MAX) ++pendingBeeps;
     Serial.println("SHAKE BEEP QUEUED");
+}
+
+void audio_request_send_success()
+{
+    if (pendingSendSuccesses != UINT8_MAX) ++pendingSendSuccesses;
+    Serial.println("AUDIO SEND SUCCESS TONE QUEUED");
 }

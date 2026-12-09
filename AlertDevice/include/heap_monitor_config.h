@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 namespace heap_monitor_config {
-constexpr bool enabled = true;
+constexpr bool enabled = false;
 constexpr uint32_t intervalMs = 1000;
 constexpr uint32_t taskStackBytes = 4096;
 constexpr unsigned taskPriority = 1;

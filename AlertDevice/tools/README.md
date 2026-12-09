@@ -43,6 +43,20 @@ decoders, regardless of publisher prefix. Other selected topics are received and
 logged as `RX OTHER`; arbitrary payload display is not implemented. The legacy
 `control/display/mode` command cannot override the automatic topic display lock.
 
+## Audio-send confirmation
+
+When the front M5/A button's send operation finishes successfully, the device
+queues a low-high confirmation: 650 Hz for 220 ms, a 60 ms gap, then 1300 Hz for
+140 ms. Settings are in `include/audio_feedback_config.h`. This is distinct from
+the shake's single tone; failed sends do not queue the confirmation.
+
+Success means the existing QoS 0 publisher wrote the metadata and every chunk
+and its MQTT loop calls succeeded. It is not an acknowledgement that a remote
+subscriber received the clip. Incoming audio takes priority before feedback
+starts. During feedback, MQTT reception stays active and completed clips wait
+for the two-note sequence to finish. Recording history and the previous speaker
+volume are preserved, and the microphone resumes after feedback.
+
 ## Shake display lock
 
 The first valid supported sensor message selects its existing QMP, SHT30 or IMU
@@ -57,8 +71,9 @@ A physical shake unlocks the display and leaves the current readings visible
 until the next valid sensor message arrives and acquires the lock. Shake neither
 adds/removes subscriptions nor changes audio buffers or receive state. Audio and
 subscription-control messages never consume the ready-to-display state. Readiness
-feedback is queued once per actual unlock and waits for any incoming clip to
-finish before beeping; completed recording history is preserved.
+feedback is queued once per recognized shake whenever the display is unlocked,
+including when it was already waiting for the next message. It waits for any
+incoming clip to finish before beeping; completed recording history is preserved.
 
 Shake thresholds, gesture timing and beep settings are in `include/shake_config.h`.
 The detector samples at 50 Hz independently of the data-sending switch. Sensor
