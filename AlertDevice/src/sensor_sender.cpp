@@ -112,7 +112,8 @@ void publishPayload(size_t topic, const char *payload)
     // Keep sampling during a network outage; send fresh readings next cycle.
     if (!sendingEnabled || !mqtt_is_connected()) return;
     const bool sent = mqtt_publish_telemetry(topic, payload);
-    Serial.printf("TX %s %s %s\n", receiver_config::topics[topic], payload, sent ? "OK" : "FAILED");
+    if (!sent || sensor_config::logTelemetry)
+        Serial.printf("TX %s %s %s\n", receiver_config::topics[topic], payload, sent ? "OK" : "FAILED");
 }
 
 void publishScalar(size_t topic, float value)

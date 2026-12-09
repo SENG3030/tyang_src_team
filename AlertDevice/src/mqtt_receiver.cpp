@@ -268,7 +268,7 @@ void setup_mqtt(void)
                                   ? String(subscription_config::controlNamespace)
                                   : String(local_config::mqttBase).substring(0, prefixLength);
     if (controlNamespace.length() && !controlNamespace.endsWith("/")) controlNamespace = controlNamespace + "/";
-    const String controlBase = controlNamespace + device + "/";
+    const String controlBase = controlNamespace + subscription_config::controllerId + "/" + device + "/";
     controlTopics[0] = controlBase + "subscribe";
     controlTopics[1] = controlBase + "unsubscribe";
     Serial.printf("CONTROL CHANNELS: %s ; %s\n", controlTopics[0].c_str(), controlTopics[1].c_str());
